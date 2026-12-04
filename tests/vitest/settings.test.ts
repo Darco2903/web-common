@@ -1,5 +1,15 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { DOMAIN, THEMES, getCookie, loadSetting, saveSetting, setCookie } from "../../src/index.js";
+import {
+    BYTE_UNITS,
+    DATE_FORMATS,
+    DOMAIN,
+    THEMES,
+    TIME_FORMATS,
+    getCookie,
+    loadSetting,
+    saveSetting,
+    setCookie,
+} from "../../src/index.js";
 
 const LOCALES = ["en", "fr"] as const;
 
@@ -68,7 +78,7 @@ function withCookieJar(name: string, initial: JarRow[], fn: () => void): { rows:
  */
 function clear() {
     const expires = new Date(0).toUTCString();
-    for (const name of ["theme", "lang", "language"]) {
+    for (const name of ["theme", "lang", "language", "dateFormat", "timeFormat", "byteUnit"]) {
         document.cookie = `${name}=;expires=${expires}`;
         document.cookie = `${name}=;path=/;domain=${DOMAIN};expires=${expires}`;
     }
@@ -125,6 +135,35 @@ describe("loadSetting", () => {
         localStorage.setItem("lang", "en");
         expect(loadSetting("lang", LOCALES)).toBe("fr");
         expect(localStorage.getItem("lang")).toBeNull();
+    });
+
+    it("should write the valid cookie again for 1 year when a localStorage value is left", () => {
+        // older versions wrote it without max-age, it would end with the browser session
+        setCookie("dateFormat", "YY-MM-DD", { path: "/", domain: DOMAIN });
+        localStorage.setItem("dateFormat", "DD/MM/YY");
+        const writes = recordCookieWrites(() => {
+            expect(loadSetting("dateFormat", DATE_FORMATS)).toBe("YY-MM-DD");
+        });
+        expect(writes).toEqual([`dateFormat=YY-MM-DD;path=/;domain=${DOMAIN};max-age=31536000;samesite=Lax`]);
+        expect(localStorage.getItem("dateFormat")).toBeNull();
+    });
+
+    it("should load the date, time and unit settings against their lists", () => {
+        saveSetting("dateFormat", "YYYY-MM-DD");
+        saveSetting("timeFormat", "12h");
+        saveSetting("byteUnit", "o");
+        expect(loadSetting("dateFormat", DATE_FORMATS)).toBe("YYYY-MM-DD");
+        expect(loadSetting("timeFormat", TIME_FORMATS)).toBe("12h");
+        expect(loadSetting("byteUnit", BYTE_UNITS)).toBe("o");
+    });
+
+    it("should not load a date format, time format or unit that is not in its list", () => {
+        saveSetting("dateFormat", "MM/DD/YYYY");
+        saveSetting("timeFormat", "24");
+        saveSetting("byteUnit", "KB");
+        expect(loadSetting("dateFormat", DATE_FORMATS)).toBeUndefined();
+        expect(loadSetting("timeFormat", TIME_FORMATS)).toBeUndefined();
+        expect(loadSetting("byteUnit", BYTE_UNITS)).toBeUndefined();
     });
 
     it("should delete an invalid cookie, host-only and on the parent domain", () => {
